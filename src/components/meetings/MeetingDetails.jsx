@@ -286,7 +286,7 @@ const MeetingDetails = () => {
           </div>
 
           <div className="surface p-5 sm:p-6">
-            <h2 className="font-semibold text-ink mb-2">Minutes</h2>
+            <h2 className="font-semibold text-ink mb-2">Meeting Record</h2>
             {canManage && !cancelled ? (
               <>
                 <textarea

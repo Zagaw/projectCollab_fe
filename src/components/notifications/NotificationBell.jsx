@@ -34,6 +34,9 @@ export const notificationLink = (notification, role) => {
   if (type === 'TASK' && id) return `${basePath}/tasks/${id}`;
   if (type === 'MILESTONE' && id) return `${basePath}/milestones/${id}`;
   if (type === 'TEAM' && id) return `${basePath}/teams/${id}`;
+  if (notification.type === 'MEETING_REMINDER' && id) {
+    return `${basePath}/meetings/${id}`;
+  }
   if (type === 'MEETING' && id) return `${basePath}/meetings/${id}`;
   if (type === 'DISCUSSION' && id) {
     return `${basePath}/discussions/${id}${projectId ? `?projectId=${projectId}` : ''}`;
