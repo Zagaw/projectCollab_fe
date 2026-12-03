@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect, useRef, useCallback } from 'react';
+import { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import api from '../api/axios';
 import userApi from '../api/userApi';
 
@@ -7,67 +7,56 @@ const AuthContext = createContext(null);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const hasInitialized = useRef(false);
-
   useEffect(() => {
-    // Only run once
-    if (hasInitialized.current) return;
-    hasInitialized.current = true;
-
-    const token = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-    
-    if (token && storedUser) {
+    let cancelled = false;
+    const initialize = async () => {
       try {
-        const userData = JSON.parse(storedUser);
-        setUser(userData);
-        api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-
-        userApi.getCurrentUser()
-          .then((response) => {
-            const profile = response.data || {};
-            const merged = { ...userData, ...profile };
-            localStorage.setItem('user', JSON.stringify(merged));
-            setUser(merged);
-          })
-          .catch(() => {});
+        const token = localStorage.getItem('token');
+        const storedUser = localStorage.getItem('user');
+        if (!token || !storedUser) return;
+        const previous = JSON.parse(storedUser);
+        const { data: profile } = await userApi.getCurrentUser();
+        let session = { ...previous, ...profile };
+        if (previous.status === 'PENDING_VERIFICATION' && profile.status === 'ACTIVE') {
+          const { data } = await api.post('/auth/complete-verification');
+          session = data;
+        }
+        if (cancelled) return;
+        localStorage.setItem('token', session.token);
+        localStorage.setItem('user', JSON.stringify(session));
+        api.defaults.headers.common.Authorization = `Bearer ${session.token}`;
+        setUser(session);
       } catch (error) {
-        console.error('Error parsing user data:', error);
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        if (!cancelled && (!error.response || [401, 403].includes(error.response.status))) {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          delete api.defaults.headers.common.Authorization;
+          setUser(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    }
-    setLoading(false);
+    };
+    initialize();
+    return () => { cancelled = true; };
   }, []);
 
   const login = async (email, password) => {
-    try {
-      const response = await api.post('/auth/login', { email, password });
-      const data = response.data;
-      
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data));
-      api.defaults.headers.common['Authorization'] = `Bearer ${data.token}`;
-      setUser(data);
-      return data;
-    } catch (error) {
-      throw error;
-    }
+    const { data } = await api.post('/auth/login', { email, password });
+    localStorage.setItem('token', data.token);
+    localStorage.setItem('user', JSON.stringify(data));
+    api.defaults.headers.common.Authorization = `Bearer ${data.token}`;
+    setUser(data);
+    return data;
   };
 
   const register = async (userData) => {
-    try {
-      const response = await api.post('/auth/register', userData);
-      const data = response.data;
-      
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data));
-      api.defaults.headers.common['Authorization'] = `Bearer ${data.token}`;
-      setUser(data);
-      return data;
-    } catch (error) {
-      throw error;
-    }
+    const { data } = await api.post('/auth/register', userData);
+    localStorage.setItem('token', data.token);
+    localStorage.setItem('user', JSON.stringify(data));
+    api.defaults.headers.common.Authorization = `Bearer ${data.token}`;
+    setUser(data);
+    return data;
   };
 
   const logout = useCallback(() => {
@@ -75,6 +64,15 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('user');
     delete api.defaults.headers.common['Authorization'];
     setUser(null);
+  }, []);
+
+  const completeVerification = useCallback(async () => {
+    const { data } = await api.post('/auth/complete-verification');
+    localStorage.setItem('token', data.token);
+    localStorage.setItem('user', JSON.stringify(data));
+    api.defaults.headers.common.Authorization = `Bearer ${data.token}`;
+    setUser(data);
+    return data;
   }, []);
 
   const updateUser = useCallback((updatedUserData) => {
@@ -105,6 +103,7 @@ export const AuthProvider = ({ children }) => {
       login, 
       register, 
       logout,
+      completeVerification,
       updateUser,
       isStudent,
       isLecturer,

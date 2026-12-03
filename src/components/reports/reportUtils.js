@@ -24,8 +24,9 @@ export const toApiDateTime = (localValue) => {
 };
 
 export const csvEscape = (value) => {
-  const text = value == null ? '' : String(value);
-  if (/[",\n]/.test(text)) {
+  const raw = value == null ? '' : String(value);
+  const text = /^[\s\uFEFF]*[=+@-]/.test(raw) || /^[\t\r\n]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }
   return text;

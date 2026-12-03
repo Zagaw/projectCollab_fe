@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import userApi from '../../api/userApi';
 import toast from 'react-hot-toast';
@@ -8,7 +8,7 @@ import { UserRound } from 'lucide-react';
 import { getDisplayName, getInitials } from '../../utils/userDisplay';
 
 const ProfilePage = () => {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, logout } = useAuth();
   const [loading, setLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [activeTab, setActiveTab] = useState('profile'); // 'profile' | 'password'
@@ -40,11 +40,7 @@ const ProfilePage = () => {
     profileImage: current?.profileImage || ''
   });
 
-  useEffect(() => {
-    if (user && !isEditing) {
-      setFormData(snapshotFromUser(user));
-    }
-  }, [user, isEditing]);
+  const profileValues = isEditing ? formData : snapshotFromUser(user);
 
   const isProfileDirty = () =>
     JSON.stringify(formData) !== JSON.stringify(snapshotFromUser(user));
@@ -53,6 +49,7 @@ const ProfilePage = () => {
     event.preventDefault();
     event.stopPropagation();
     ignoreSubmitUntil.current = Date.now() + 400;
+    setFormData(snapshotFromUser(user));
     setIsEditing(true);
   };
 
@@ -88,6 +85,11 @@ const ProfilePage = () => {
     setLoading(true);
     try {
       const response = await userApi.updateProfile(formData);
+      if (response.data.email !== user.email) {
+        logout();
+        toast.success('Email updated. Please sign in again.');
+        return;
+      }
       updateUser(response.data);
       toast.success('Profile updated successfully!');
       setIsEditing(false);
@@ -122,7 +124,8 @@ const ProfilePage = () => {
         newPassword: passwordData.newPassword
       });
       
-      toast.success('Password updated successfully!');
+      logout();
+      toast.success('Password updated. Please sign in again.');
       setPasswordData({
         currentPassword: '',
         newPassword: '',
@@ -212,7 +215,7 @@ const ProfilePage = () => {
                   <input
                     type="text"
                     name="firstName"
-                    value={formData.firstName}
+                    value={profileValues.firstName}
                     onChange={handleChange}
                     disabled={!isEditing}
                     className={fieldClass}
@@ -225,7 +228,7 @@ const ProfilePage = () => {
                   <input
                     type="text"
                     name="lastName"
-                    value={formData.lastName}
+                    value={profileValues.lastName}
                     onChange={handleChange}
                     disabled={!isEditing}
                     className={fieldClass}
@@ -238,7 +241,7 @@ const ProfilePage = () => {
                   <input
                     type="text"
                     name="username"
-                    value={formData.username}
+                    value={profileValues.username}
                     onChange={handleChange}
                     disabled={!isEditing}
                     className={fieldClass}
@@ -251,7 +254,7 @@ const ProfilePage = () => {
                   <input
                     type="email"
                     name="email"
-                    value={formData.email}
+                    value={profileValues.email}
                     onChange={handleChange}
                     disabled={!isEditing}
                     className={fieldClass}
@@ -264,7 +267,7 @@ const ProfilePage = () => {
                   <input
                     type="tel"
                     name="phone"
-                    value={formData.phone || ''}
+                    value={profileValues.phone || ''}
                     onChange={handleChange}
                     disabled={!isEditing}
                     className={fieldClass}

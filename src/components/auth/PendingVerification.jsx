@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import userApi from '../../api/userApi';
@@ -9,20 +9,22 @@ import { RefreshCw } from 'lucide-react';
 const POLL_MS = 15000;
 
 const PendingVerification = () => {
-  const { user, logout, updateUser } = useAuth();
+  const { user, logout, updateUser, completeVerification } = useAuth();
   const navigate = useNavigate();
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const checkInProgress = useRef(false);
   const [rejected, setRejected] = useState(false);
   const [lastChecked, setLastChecked] = useState(null);
 
-  const applyProfile = useCallback((profile, { silent } = {}) => {
+  const applyProfile = useCallback(async (profile, { silent } = {}) => {
     if (!profile) return;
-    updateUser(profile);
     if (profile.role === 'LECTURER' && profile.status === 'ACTIVE') {
+      await completeVerification();
       toast.success('Your lecturer account is approved.');
       navigate('/lecturer/dashboard', { replace: true });
       return;
     }
+    updateUser(profile);
     if (profile.status === 'INACTIVE' || profile.status === 'SUSPENDED') {
       setRejected(true);
       return;
@@ -30,14 +32,15 @@ const PendingVerification = () => {
     if (!silent) {
       toast('Still waiting for admin approval.');
     }
-  }, [navigate, updateUser]);
+  }, [navigate, updateUser, completeVerification]);
 
   const checkStatus = useCallback(async ({ silent = false } = {}) => {
-    setChecking(true);
+    if (checkInProgress.current) return;
+    checkInProgress.current = true;
     try {
       const response = await userApi.getCurrentUser();
       setLastChecked(new Date());
-      applyProfile(response.data, { silent });
+      await applyProfile(response.data, { silent });
     } catch (error) {
       const status = error.response?.status;
       if (status === 401 || status === 404) {
@@ -49,15 +52,21 @@ const PendingVerification = () => {
         toast.error(error.response?.data?.error || 'Could not check status. Try again.');
       }
     } finally {
+      checkInProgress.current = false;
       setChecking(false);
     }
   }, [applyProfile, logout]);
 
   useEffect(() => {
+    if (user?.status === 'ACTIVE') return;
     checkStatus({ silent: true });
     const timer = setInterval(() => checkStatus({ silent: true }), POLL_MS);
     return () => clearInterval(timer);
-  }, [checkStatus]);
+  }, [checkStatus, user?.status]);
+
+  if (user?.status === 'ACTIVE') {
+    return <Navigate to="/lecturer/dashboard" replace />;
+  }
 
   if (!user && !rejected) {
     return <Navigate to="/login" replace />;
@@ -89,6 +98,7 @@ const PendingVerification = () => {
   }
 
   const handleManualCheck = () => {
+    setChecking(true);
     checkStatus({ silent: false });
   };
 
